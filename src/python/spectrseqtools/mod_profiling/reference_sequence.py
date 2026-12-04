@@ -3,6 +3,8 @@ from spectrseqtools.file_settings import load_alphabet
 from spectrseqtools.error_calculator import ErrorUnderL1Norm
 from spectrseqtools.nucleotide_alphabet import NucleotideAlphabet
 
+import polars as pl
+
 ALPHABET = load_alphabet()
 
 ENCODING_TO_ID = dict(
@@ -26,12 +28,14 @@ ID_TO_ENCODING = dict(
         )
     )
 
-NUCLEOTIDE_DF = (
+NUCLEOTIDE_ALPHABET = (
     NucleotideAlphabet.from_file(
         error=ErrorUnderL1Norm(),
         #input_path = Path(r"tRNA_BS\Ecoli_tRNA_Gly_117_alphabet.tsv")),
-        ).to_dataframe()
+        )
     )
+
+NUCLEOTIDE_DF = NUCLEOTIDE_ALPHABET.to_dataframe()
 
 def id_to_representative_encoding(
     nucleotide_df
@@ -82,3 +86,36 @@ def representative_encoded_sequence(seq, canonicalize = False):
             else:
                 temp_encoded_seq.append(ID_TO_REPRESENTATIVE_ENCODING[b])
     return "".join(temp_encoded_seq)
+
+def in_silico_t1_digestion(sequence):
+    sequence = sequence.sequence
+
+    cleavage_indices = [
+        i + 1
+        for i, b in enumerate(sequence)
+        if b == "G" and i < len(sequence) - 1
+    ]
+    boundaries = [0] + cleavage_indices + [len(sequence)]
+
+    digested_sequences = set()
+
+    for mc in range(len(cleavage_indices) + 1):
+        for i in range(len(boundaries) - 1 - mc):
+            frag_seq = sequence[boundaries[i] : boundaries[i + 1 + mc]]
+
+            digested_sequences.add(tuple(frag_seq))
+    
+    
+    digested_sequences = sorted(digested_sequences)
+
+    digested_sequence_info = []
+
+    for seq in digested_sequences:
+        sequence_mass = NUCLEOTIDE_ALPHABET.get_seq_weight(tuple(seq))
+        encoded_seq = [ID_TO_ENCODING[b] for b in seq]
+
+        digested_sequence_info.append(
+            {"digested_sequence": "".join(encoded_seq), "sequence_mass": sequence_mass}
+        )
+
+    return pl.DataFrame(digested_sequence_info)
