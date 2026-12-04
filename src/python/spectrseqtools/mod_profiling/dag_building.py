@@ -192,7 +192,7 @@ def source_sink_sequences(G, keep, prepend=True, max_states=30_000):
 
 def candidates_to_df_predictions(
     candidates, alphabet_names, target_sequence, *,
-    grp_number, intact_mass, min_window_time, max_window_time,
+    grp_number, ms1_info,
     fragmentation, max_errors=1, min_length=7,
 ):
     match_dtype = pl.List(pl.Struct({
@@ -208,6 +208,11 @@ def candidates_to_df_predictions(
         "intact_mass": pl.Float64,
         "min_scan_time": pl.Float64,
         "max_scan_time": pl.Float64,
+        "digested_sequence": pl.String,
+        "five_prime_end": pl.String,
+        "three_prime_end": pl.String,
+        "theo_digested_seq_mass": pl.Float64,
+        "digested_seq_ppm_error": pl.Float64,
         "fragmentation": pl.String,
         "forward_matches": match_dtype,
         "backward_matches": match_dtype,
@@ -265,9 +270,14 @@ def candidates_to_df_predictions(
             ),
             "seq_prediction": prediction,
             "wildcard_sizes": [0] * len(prediction),
-            "intact_mass": intact_mass,
-            "min_scan_time": min_window_time,
-            "max_scan_time": max_window_time,
+            "intact_mass": ms1_info["intact_mass"],
+            "min_scan_time": ms1_info["min_window_time"],
+            "max_scan_time": ms1_info["max_window_time"],
+            "digested_sequence": ms1_info["digested_sequence"],
+            "five_prime_end": ms1_info["five_prime_end"],
+            "three_prime_end": ms1_info["three_prime_end"],
+            "theo_digested_seq_mass": ms1_info["theo_digested_seq_mass"],
+            "digested_seq_ppm_error": ms1_info["digested_seq_ppm_error"],
             "fragmentation": fragmentation,
             "forward_matches": parse_matches(forward),
             "backward_matches": parse_matches(backward),
