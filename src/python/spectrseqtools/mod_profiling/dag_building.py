@@ -209,6 +209,7 @@ def candidates_to_df_predictions(
         "min_scan_time": pl.Float64,
         "max_scan_time": pl.Float64,
         "digested_sequence": pl.String,
+        "reference_start_idx": pl.List(pl.Int64),
         "five_prime_end": pl.String,
         "three_prime_end": pl.String,
         "theo_digested_seq_mass": pl.Float64,
@@ -251,9 +252,19 @@ def candidates_to_df_predictions(
     matches = find_matches_unicode(reference, queries, max_errors)
 
     def parse_matches(hits):
-        return [
-            {"start": start, "end_exclusive": end, "errors": errors}
+        global_hits = sorted({
+            (offset + start, offset + end, errors)
+            for offset in ms1_info["reference_start_idx"]
             for start, end, errors in hits
+        })
+
+        return [
+            {
+                "start": start,
+                "end_exclusive": end,
+                "errors": errors,
+            }
+            for start, end, errors in global_hits
         ]
 
     records = []
@@ -274,6 +285,7 @@ def candidates_to_df_predictions(
             "min_scan_time": ms1_info["min_window_time"],
             "max_scan_time": ms1_info["max_window_time"],
             "digested_sequence": ms1_info["digested_sequence"],
+            "reference_start_idx": ms1_info["reference_start_idx"],
             "five_prime_end": ms1_info["five_prime_end"],
             "three_prime_end": ms1_info["three_prime_end"],
             "theo_digested_seq_mass": ms1_info["theo_digested_seq_mass"],

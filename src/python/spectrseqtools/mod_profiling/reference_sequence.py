@@ -97,25 +97,27 @@ def in_silico_t1_digestion(sequence):
     ]
     boundaries = [0] + cleavage_indices + [len(sequence)]
 
-    digested_sequences = set()
+    digested_sequences = {}
 
     for mc in range(len(cleavage_indices) + 1):
         for i in range(len(boundaries) - 1 - mc):
-            frag_seq = sequence[boundaries[i] : boundaries[i + 1 + mc]]
+            start = boundaries[i]
+            end = boundaries[i + 1 + mc]
+            frag_seq = tuple(sequence[start:end])
 
-            digested_sequences.add(tuple(frag_seq))
+            digested_sequences.setdefault(frag_seq, []).append(start)
+        
     
-    
-    digested_sequences = sorted(digested_sequences)
-
     digested_sequence_info = []
 
-    for seq in digested_sequences:
-        sequence_mass = NUCLEOTIDE_ALPHABET.get_seq_weight(tuple(seq))
+    for seq in sorted(digested_sequences):
+        sequence_mass = NUCLEOTIDE_ALPHABET.get_seq_weight(seq)
         encoded_seq = [ID_TO_ENCODING[b] for b in seq]
 
-        digested_sequence_info.append(
-            {"digested_sequence": "".join(encoded_seq), "sequence_mass": sequence_mass}
-        )
+        digested_sequence_info.append({
+            "digested_sequence": "".join(encoded_seq),
+            "sequence_mass": sequence_mass,
+            "reference_start_idx": digested_sequences[seq],
+        })
 
     return pl.DataFrame(digested_sequence_info)
