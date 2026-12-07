@@ -302,6 +302,10 @@ class PredictionOptions(ddargparse.OptionsBase):
             "help": "Output directory (default: input directory).",
         },
     )
+    threads: int = field(
+        default=1,
+        metadata={"help": "Number of threads available for parallelization."},
+    )
     tolerance: float = field(
         default=10e-6,
         metadata={"help": "Error tolerance to consider masses identical."},
@@ -355,10 +359,6 @@ class PredictionOptions(ddargparse.OptionsBase):
     lp_timeout_long: int = field(
         default=60,
         metadata={"help": "Time-out for longer solving of LP instances."},
-    )
-    threads: int = field(
-        default=1,
-        metadata={"help": "Number of threads to use for the optimization problem."},
     )
     intensity_cutoff_percentile: int = field(
         default=80,

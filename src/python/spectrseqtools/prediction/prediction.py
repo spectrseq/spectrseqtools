@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Prediction of sequence and fragments."""
 
+import multiprocessing as mp
 from typing import List, Set, Tuple
 
 import polars as pl
@@ -36,7 +37,7 @@ class Predictor:
         # Set parameters for LP solver
         self.solver_params = SolverParameters(
             solver=select_solver(options.solver),
-            threads=options.threads,
+            threads=1,
             msg=False,
             time_limit_short=options.lp_timeout_short,
             time_limit_long=options.lp_timeout_long,
@@ -105,37 +106,46 @@ class Predictor:
         if alph_indices != frag_indices:
             raise Exception("MS1 mass groups of fragments and alphabets differ!")
 
-        # Predict sequences
+        # Predict sequences via pooling
+        # NOTE: Use "spawn" (instead of default "fork") to avoid Polars deadlock
+        pool = mp.get_context("spawn").Pool(
+            min(self.options.threads, len(alph_indices))
+        )
+        results = [
+            pool.apply_async(
+                self.predict_sequence,
+                args=[
+                    idx,
+                    alphabets[alph_indices.index(idx)],
+                    raw_fragments[frag_indices.index(idx)],
+                ],
+            )
+            for idx in alph_indices
+        ]
+        pool.close()
+        pool.join()
+
+        # TODO: Check whether progress bar is working correctly
+        results = [
+            res.get()
+            for res in tqdm.tqdm(
+                results, desc="Predict sequences in mixture", total=len(results)
+            )
+        ]
+
+        # Unpack results
         all_su_fragments = []
         all_pred_fragments = []
         all_pred_sequences = []
-        for group_idx in tqdm.tqdm(alph_indices, desc="Predicting sequences"):
-            print(f"\n\n--- Group {group_idx} -----------------------\n")
 
-            logger.disable("spectrseqtools.fragments")
-            try:
-                alphabet = alphabets[alph_indices.index(group_idx)]
-
-                predictor = SequencePredictor(
-                    solver_params=self.solver_params,
-                    file_settings=self.file_settings,
-                    classifier=self.classifier,
-                    filter_params=self.filter_params,
-                    alphabet=alphabet,
-                    raw_fragments=raw_fragments[frag_indices.index(group_idx)],
-                    options=self.options,
-                )
-                prediction, su_fragments = predictor.predict()
-
-                print("Predicted sequence =\t", prediction.sequence)
-            except NotImplementedError:
-                continue
-
-            all_su_fragments.append(su_fragments.fragments)
-            all_pred_fragments.append(prediction.fragments.fragments)
-            all_pred_sequences.append(
-                prediction.sequence.to_dataframe(nucleotide_alphabet=alphabet)
-            )
+        # TODO: Add new result class for easier unpacking
+        for res in results:
+            if res[0] is not None:
+                all_su_fragments.append(res[0])
+            if res[1] is not None:
+                all_pred_fragments.append(res[1])
+            if res[2] is not None:
+                all_pred_sequences.append(res[2])
 
         # Collect and concatenate prediction fragments and sequences
         su_fragments = pl.concat(all_su_fragments)
@@ -155,9 +165,62 @@ class Predictor:
         )
 
         if len(alph_indices) == 1:
-            return prediction
+            return Prediction.from_files(
+                sequence_path=self.file_settings.sequence_path,
+                fragments_path=self.file_settings.predicted_fragment_path,
+            )
 
         return pred_sequences.get_column("prediction").to_list()
+
+    def predict_sequence(
+        self, group_idx: int, alphabet: NucleotideAlphabet, raw_fragments: RawFragments
+    ) -> Tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
+        """
+        Predict sequence for given MS1 group.
+
+        Parameters
+        ----------
+        group_idx : int
+            Index of given MS1 group.
+        alphabet : NucleotideAlphabet
+            Nucleotide alphabet.
+        raw_fragments : RawFragments
+            Raw fragments.
+
+        Returns
+        -------
+        su_fragments : Polars.DataFrame
+            Standard-unit fragments.
+        pred_fragments : Polars.DataFrame
+            Predicted fragments.
+        pred_sequence : Polars.DataFrame
+            Predicted sequence.
+
+        """
+        print(f"\n\n--- Group {group_idx} -----------------------\n")
+
+        logger.disable("spectrseqtools.fragments")
+        try:
+            predictor = SequencePredictor(
+                solver_params=self.solver_params,
+                file_settings=self.file_settings,
+                classifier=self.classifier,
+                filter_params=self.filter_params,
+                alphabet=alphabet,
+                raw_fragments=raw_fragments,
+                options=self.options,
+            )
+            prediction, su_fragments = predictor.predict()
+
+            print("Predicted sequence =\t", prediction.sequence)
+        except NotImplementedError:
+            return None, None, None
+
+        return (
+            su_fragments.fragments,
+            prediction.fragments.fragments,
+            prediction.sequence.to_dataframe(nucleotide_alphabet=alphabet),
+        )
 
 
 class SequencePredictor:
