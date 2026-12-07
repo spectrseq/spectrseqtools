@@ -5,6 +5,7 @@ import multiprocessing as mp
 from typing import List, Set, Tuple
 
 import polars as pl
+import tqdm
 import yaml
 from loguru import logger
 
@@ -124,7 +125,12 @@ class Predictor:
         pool.close()
         pool.join()
 
-        results = [res.get() for res in results]
+        results = [
+            res.get()
+            for res in tqdm.tqdm(
+                results, desc="Predict sequences in mixture", total=len(results)
+            )
+        ]
 
         # Unpack results
         all_su_fragments = []
