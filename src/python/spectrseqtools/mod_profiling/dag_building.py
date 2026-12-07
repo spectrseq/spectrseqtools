@@ -11,7 +11,7 @@ MAX_COMP_LEN = 2
 CANONICALIZE_SEQUENCE = True
 
 def find_matches_unicode(reference, predictions, max_errors):
-    """Match Unicode nucleotide symbols and return UTF-8 byte offsets."""
+    """Match Unicode nucleotide symbols, translate into integers, and run rust-bio Ukkonen"""
     predictions = list(predictions)
 
     if not any(predictions):
@@ -21,6 +21,8 @@ def find_matches_unicode(reference, predictions, max_errors):
     for prediction in predictions:
         symbols.update(prediction)
 
+    # Translate Unicode symbols into integers by its index 
+    # to handle non-ASCII symbols in rust-bio Ukkonen
     translation = {
         ord(symbol): index
         for index, symbol in enumerate(sorted(symbols))
