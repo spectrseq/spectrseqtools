@@ -137,6 +137,7 @@ class Predictor:
         all_pred_fragments = []
         all_pred_sequences = []
 
+        # TODO: Add new result class for easier unpacking
         for res in results:
             if res[0] is not None:
                 all_su_fragments.append(res[0])
