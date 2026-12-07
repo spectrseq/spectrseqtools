@@ -125,6 +125,7 @@ class Predictor:
         pool.close()
         pool.join()
 
+        # TODO: Check whether progress bar is working correctly
         results = [
             res.get()
             for res in tqdm.tqdm(
