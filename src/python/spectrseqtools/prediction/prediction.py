@@ -29,8 +29,6 @@ from spectrseqtools.prediction.skeleton_building import SkeletonBuilder
 from spectrseqtools.prediction.traceback_matrix import TracebackMatrix
 from spectrseqtools.sequence_length import SequenceLengthEstimator
 
-NUM_CORES = 2
-
 
 class Predictor:
     """Class to predict sequences (and corresponding fragments) in mixture."""
@@ -39,7 +37,7 @@ class Predictor:
         # Set parameters for LP solver
         self.solver_params = SolverParameters(
             solver=select_solver(options.solver),
-            threads=options.threads,
+            threads=1,
             msg=False,
             time_limit_short=options.lp_timeout_short,
             time_limit_long=options.lp_timeout_long,
@@ -110,7 +108,9 @@ class Predictor:
 
         # Predict sequences via pooling
         # NOTE: Use "spawn" (instead of default "fork") to avoid Polars deadlock
-        pool = mp.get_context("spawn").Pool(min(NUM_CORES, len(alph_indices)))
+        pool = mp.get_context("spawn").Pool(
+            min(self.options.threads, len(alph_indices))
+        )
         results = [
             pool.apply_async(
                 self.predict_sequence,
